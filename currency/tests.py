@@ -555,9 +555,10 @@ class ExpenseCurrencyConversionTests(TestCase):
             password="testpass123",
         )
 
-        self.category = Category.objects.create(
+        self.category, _ = Category.objects.get_or_create(
             user=self.user,
             name="Еда",
+            type=Category.Type.EXPENSE,
         )
 
         self.expense = Expense.objects.create(

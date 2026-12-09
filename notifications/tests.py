@@ -1067,13 +1067,28 @@ class DeliveryProcessorClaimTest(TestCase):
 
 class NotificationModelTest(TestCase):
 
+    def get_expense_category(self, user, name):
+        """
+        Получает категорию расходов пользователя
+        или создаёт её, если она ещё отсутствует.
+
+        Стандартные категории уже создаются сигналом
+        при регистрации пользователя.
+        """
+        category, _ = Category.objects.get_or_create(
+            user=user,
+            name=name,
+            type=Category.Type.EXPENSE,
+        )
+        return category
+
     def setUp(self):
         self.user = User.objects.create_user(
             username="testuser",
             password="testpass123",
         )
 
-        self.category = Category.objects.create(
+        self.category = self.get_expense_category(
             user=self.user,
             name="Еда",
         )
@@ -1156,7 +1171,7 @@ class NotificationModelTest(TestCase):
         )
 
     def test_different_budget_can_have_notification(self):
-        second_category = Category.objects.create(
+        second_category = self.get_expense_category(
             user=self.user,
             name="Транспорт",
         )
@@ -1210,6 +1225,21 @@ class NotificationModelTest(TestCase):
 
 class NotificationAPITest(APITestCase):
 
+    def get_expense_category(self, user, name):
+        """
+        Получает категорию расходов пользователя
+        или создаёт её, если она ещё отсутствует.
+
+        Стандартные категории уже создаются сигналом
+        при регистрации пользователя.
+        """
+        category, _ = Category.objects.get_or_create(
+            user=user,
+            name=name,
+            type=Category.Type.EXPENSE,
+        )
+        return category
+
     def setUp(self):
         self.user = User.objects.create_user(
             username="api_user",
@@ -1221,7 +1251,7 @@ class NotificationAPITest(APITestCase):
             password="testpass123",
         )
 
-        self.category = Category.objects.create(
+        self.category = self.get_expense_category(
             user=self.user,
             name="Еда",
         )
@@ -1241,7 +1271,7 @@ class NotificationAPITest(APITestCase):
             budget=self.budget,
         )
 
-        self.other_category = Category.objects.create(
+        self.other_category = self.get_expense_category(
             user=self.other_user,
             name="Еда",
         )
@@ -1421,13 +1451,28 @@ class NotificationServiceTest(TestCase):
     что язык и данные сохраняются на момент создания.
     """
 
+    def get_expense_category(self, user, name):
+        """
+        Получает категорию расходов пользователя
+        или создаёт её, если она ещё отсутствует.
+
+        Стандартные категории уже создаются сигналом
+        при регистрации пользователя.
+        """
+        category, _ = Category.objects.get_or_create(
+            user=user,
+            name=name,
+            type=Category.Type.EXPENSE,
+        )
+        return category
+
     def setUp(self):
         self.user = User.objects.create_user(
             username="service_user",
             password="testpass123",
         )
 
-        self.category = Category.objects.create(
+        self.category = self.get_expense_category(
             user=self.user,
             name="Еда",
         )
@@ -1948,13 +1993,28 @@ class NotificationServiceConcurrencyTest(TransactionTestCase):
 
     reset_sequences = True
 
+    def get_expense_category(self, user, name):
+        """
+        Получает категорию расходов пользователя
+        или создаёт её, если она ещё отсутствует.
+
+        Стандартные категории уже создаются сигналом
+        при регистрации пользователя.
+        """
+        category, _ = Category.objects.get_or_create(
+            user=user,
+            name=name,
+            type=Category.Type.EXPENSE,
+        )
+        return category
+
     def setUp(self):
         self.user = User.objects.create_user(
             username="concurrent_user",
             password="testpass123",
         )
 
-        self.category = Category.objects.create(
+        self.category = self.get_expense_category(
             user=self.user,
             name="Еда",
         )

@@ -14,13 +14,28 @@ from expenses.models import Expense
 
 class ExpenseAPITest(APITestCase):
 
+    def get_expense_category(self, user, name):
+        """
+        Получает категорию расходов пользователя
+        или создаёт её, если она ещё отсутствует.
+
+        Стандартные категории уже создаются сигналом
+        при регистрации пользователя.
+        """
+        category, _ = Category.objects.get_or_create(
+            user=user,
+            name=name,
+            type=Category.Type.EXPENSE,
+        )
+        return category
+
     def setUp(self):
         self.user = User.objects.create_user(
             username="testuser",
             password="testpass123",
         )
 
-        self.category = Category.objects.create(
+        self.category = self.get_expense_category(
             user=self.user,
             name="Еда",
         )
@@ -91,7 +106,7 @@ class ExpenseAPITest(APITestCase):
             password="testpass123",
         )
 
-        foreign_category = Category.objects.create(
+        foreign_category = self.get_expense_category(
             user=second_user,
             name="Чужая категория",
         )
@@ -100,6 +115,37 @@ class ExpenseAPITest(APITestCase):
             "title": "Кофе",
             "amount": "80.00",
             "category": foreign_category.id,
+            "date": "2026-07-23",
+            "description": "Latte",
+        }
+
+        response = self.client.post(
+            "/api/v1/expenses/",
+            data,
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.assertEqual(
+            Expense.objects.count(),
+            0,
+        )
+
+    def test_cannot_create_expense_with_income_category(self):
+        """Расход нельзя создать с категорией доходов."""
+        income_category = Category.objects.create(
+            user=self.user,
+            name="Зарплата",
+            type=Category.Type.INCOME,
+        )
+
+        data = {
+            "title": "Кофе",
+            "amount": "80.00",
+            "category": income_category.id,
             "date": "2026-07-23",
             "description": "Latte",
         }
@@ -129,7 +175,7 @@ class ExpenseAPITest(APITestCase):
             password="testpass123",
         )
 
-        second_category = Category.objects.create(
+        second_category = self.get_expense_category(
             user=second_user,
             name="Транспорт",
         )
@@ -174,7 +220,7 @@ class ExpenseAPITest(APITestCase):
     # =========================================================
 
     def test_filter_expenses_by_category(self):
-        transport = Category.objects.create(
+        transport = self.get_expense_category(
             user=self.user,
             name="Транспорт",
         )
@@ -307,7 +353,7 @@ class ExpenseAPITest(APITestCase):
         )
 
     def test_filter_expenses_combined(self):
-        transport = Category.objects.create(
+        transport = self.get_expense_category(
             user=self.user,
             name="Транспорт",
         )
@@ -416,7 +462,7 @@ class ExpenseAPITest(APITestCase):
             password="testpass123",
         )
 
-        second_category = Category.objects.create(
+        second_category = self.get_expense_category(
             user=second_user,
             name="Транспорт",
         )
@@ -509,7 +555,7 @@ class ExpenseAPITest(APITestCase):
             password="testpass123",
         )
 
-        second_category = Category.objects.create(
+        second_category = self.get_expense_category(
             user=second_user,
             name="Транспорт",
         )

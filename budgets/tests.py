@@ -13,13 +13,28 @@ from .tasks import check_budget_exceeded
 
 class BudgetAPITest(APITestCase):
 
+    def get_expense_category(self, user, name):
+        """
+        Получает категорию расходов пользователя
+        или создаёт её, если она ещё отсутствует.
+
+        Стандартные категории уже создаются сигналом
+        при регистрации пользователя.
+        """
+        category, _ = Category.objects.get_or_create(
+            user=user,
+            name=name,
+            type=Category.Type.EXPENSE,
+        )
+        return category
+
     def setUp(self):
         self.user = User.objects.create_user(
             username="testuser",
             password="testpass123",
         )
 
-        self.category = Category.objects.create(
+        self.category = self.get_expense_category(
             user=self.user,
             name="Еда",
         )
@@ -67,13 +82,42 @@ class BudgetAPITest(APITestCase):
             "10000.00",
         )
 
+    def test_cannot_create_budget_with_income_category(self):
+        """Бюджет нельзя создать с категорией доходов."""
+        income_category = Category.objects.create(
+            user=self.user,
+            name="Зарплата",
+            type=Category.Type.INCOME,
+        )
+
+        data = {
+            "category": income_category.id,
+            "amount": "10000.00",
+            "month": "2026-08-01",
+        }
+
+        response = self.client.post(
+            "/api/v1/budgets/",
+            data,
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.assertEqual(
+            Budget.objects.count(),
+            0,
+        )
+
     def test_user_sees_only_own_budgets(self):
         second_user = User.objects.create_user(
             username="seconduser",
             password="testpass123",
         )
 
-        second_category = Category.objects.create(
+        second_category = self.get_expense_category(
             user=second_user,
             name="Транспорт",
         )
@@ -117,7 +161,7 @@ class BudgetAPITest(APITestCase):
             password="testpass123",
         )
 
-        foreign_category = Category.objects.create(
+        foreign_category = self.get_expense_category(
             user=second_user,
             name="Чужая категория",
         )
@@ -339,7 +383,7 @@ class BudgetAPITest(APITestCase):
             password="testpass123",
         )
 
-        second_category = Category.objects.create(
+        second_category = self.get_expense_category(
             user=second_user,
             name="Транспорт",
         )
@@ -361,7 +405,7 @@ class BudgetAPITest(APITestCase):
         )
 
     def test_filter_budgets_by_category(self):
-        second_category = Category.objects.create(
+        second_category = self.get_expense_category(
             user=self.user,
             name="Транспорт",
         )
@@ -549,7 +593,7 @@ class BudgetAPITest(APITestCase):
             password="testpass123",
         )
 
-        second_category = Category.objects.create(
+        second_category = self.get_expense_category(
             user=second_user,
             name="Транспорт",
         )
@@ -721,7 +765,7 @@ class BudgetAPITest(APITestCase):
             password="testpass123",
         )
 
-        second_category = Category.objects.create(
+        second_category = self.get_expense_category(
             user=second_user,
             name="Транспорт",
         )

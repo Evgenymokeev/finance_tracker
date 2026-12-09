@@ -15,15 +15,15 @@ class AnalyticsAPITest(APITestCase):
             password="testpass123"
         )
 
-        self.category = Category.objects.create(
+        self.category, _ = Category.objects.get_or_create(
             user=self.user,
-            name="Еда"
+            name="Еда",
+            type=Category.Type.EXPENSE,
         )
 
         self.client.force_authenticate(
             user=self.user
         )
-
 
     def test_dashboard_analytics(self):
 
@@ -49,7 +49,6 @@ class AnalyticsAPITest(APITestCase):
             "80.00"
         )
 
-
     def test_monthly_analytics(self):
 
         Expense.objects.create(
@@ -72,5 +71,3 @@ class AnalyticsAPITest(APITestCase):
         self.assertTrue(
             len(response.data) > 0
         )
-
-# Create your tests here.

@@ -45,8 +45,9 @@ class ExpenseSerializer(serializers.ModelSerializer):
         return value
 
     def validate_title(self, value):
+        value = value.strip()
 
-        if len(value.strip()) < 3:
+        if len(value) < 3:
             raise serializers.ValidationError(
                 "Название должно содержать минимум 3 символа."
             )
@@ -54,12 +55,21 @@ class ExpenseSerializer(serializers.ModelSerializer):
         return value
 
     def validate_category(self, value):
+        """
+        Проверяет принадлежность категории пользователю
+        и соответствие категории типу расхода.
+        """
 
         user = self.context["request"].user
 
         if value.user != user:
             raise serializers.ValidationError(
                 "Вы не можете использовать чужую категорию."
+            )
+
+        if value.type != Category.Type.EXPENSE:
+            raise serializers.ValidationError(
+                "Для расхода можно использовать только категорию расходов."
             )
 
         return value

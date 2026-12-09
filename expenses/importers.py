@@ -4,7 +4,8 @@ import io
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from .models import Category
+from categories.models import Category
+
 from .services import create_expense
 
 
@@ -111,7 +112,8 @@ class ExpenseCSVImporter:
                 # Ищем категорию только текущего пользователя
                 category = Category.objects.filter(
                     user=self.user,
-                    name=category_name,
+                    name__iexact=category_name,
+                    type=Category.Type.EXPENSE,
                 ).first()
 
                 if category is None:
