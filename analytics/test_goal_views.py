@@ -27,14 +27,16 @@ class TestGoalsAnalyticsView:
             password="testpassword123",
         )
 
-        self.category = Category.objects.create(
+        self.category, _ = Category.objects.get_or_create(
             user=self.user,
             name="Еда",
+            type=Category.Type.EXPENSE,
         )
 
-        self.other_category = Category.objects.create(
+        self.other_category, _ = Category.objects.get_or_create(
             user=self.other_user,
             name="Еда",
+            type=Category.Type.EXPENSE,
         )
 
         self.url = "/api/v1/analytics/goals/"

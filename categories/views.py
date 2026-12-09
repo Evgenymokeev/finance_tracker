@@ -1,3 +1,4 @@
+from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema
@@ -17,6 +18,14 @@ class CategoryViewSet(viewsets.ModelViewSet):
         IsAuthenticated,
     ]
 
+    filter_backends = [
+        DjangoFilterBackend,
+    ]
+
+    filterset_fields = [
+        "type",
+    ]
+
     search_fields = [
         "name",
     ]
@@ -24,7 +33,6 @@ class CategoryViewSet(viewsets.ModelViewSet):
     ordering_fields = [
         "name",
     ]
-
 
     def get_queryset(self):
 
@@ -35,11 +43,8 @@ class CategoryViewSet(viewsets.ModelViewSet):
             user=self.request.user
         ).order_by("name")
 
-
     def perform_create(self, serializer):
 
         serializer.save(
             user=self.request.user
         )
-
-# Create your views here.

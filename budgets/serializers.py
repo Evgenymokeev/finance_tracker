@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from categories.models import Category
+
 from .models import Budget
 
 
@@ -37,6 +39,11 @@ class BudgetSerializer(serializers.ModelSerializer):
         return value
 
     def validate_category(self, value):
+        """
+        Проверяет принадлежность категории пользователю
+        и разрешает использовать в бюджете только категории расходов.
+        """
+
         request = self.context.get("request")
 
         if request and request.user.is_authenticated:
@@ -44,6 +51,11 @@ class BudgetSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     "You cannot use another user's category."
                 )
+
+        if value.type != Category.Type.EXPENSE:
+            raise serializers.ValidationError(
+                "Budgets can only use expense categories."
+            )
 
         return value
 
