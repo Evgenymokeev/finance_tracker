@@ -83,10 +83,12 @@ class TestExpenseGoalIntegration:
             user=self.user
         )
 
-        # Создаём категорию, принадлежащую первому пользователю.
-        self.category = Category.objects.create(
+        # Получаем стандартную категорию расходов,
+        # созданную сигналом при регистрации пользователя.
+        self.category, _ = Category.objects.get_or_create(
             user=self.user,
             name="Еда",
+            type=Category.Type.EXPENSE,
         )
 
         # Первая финансовая цель первого пользователя.
