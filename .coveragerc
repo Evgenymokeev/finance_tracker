@@ -7,7 +7,8 @@ source =
     users,
     budgets,
     notifications,
-       goals,
+    goals,
+    incomes,
 
 omit =
     */tests.py

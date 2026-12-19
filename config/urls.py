@@ -33,6 +33,12 @@ urlpatterns = [
 
 
     path(
+        "api/v1/",
+        include("incomes.urls"),
+    ),
+
+
+    path(
         "api/v1/categories/",
         include("categories.urls"),
     ),
