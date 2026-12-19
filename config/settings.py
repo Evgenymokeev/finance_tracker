@@ -82,6 +82,7 @@ INSTALLED_APPS = [
 
     'categories.apps.CategoriesConfig',
     'expenses.apps.ExpensesConfig',
+    'incomes.apps.IncomesConfig',
     'budgets.apps.BudgetsConfig',
     "notifications",
     "goals",
