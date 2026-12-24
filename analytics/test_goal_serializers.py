@@ -80,6 +80,7 @@ class GoalsAnalyticsSerializerTest(SimpleTestCase):
         """
 
         data = {
+            "currency": "CZK",
             "goals": [
                 {
                     "goal": "MacBook",
