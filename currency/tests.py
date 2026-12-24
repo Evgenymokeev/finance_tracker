@@ -21,7 +21,9 @@ from .providers.cbr_fetcher import parse_cbr_rates
 from .providers.cbr_http import fetch_cbr_rates
 from .services import (
     convert_currency,
+    convert_currency_unrounded,
     convert_expense_amount,
+    get_conversion_rate_details,
     get_exchange_rate,
 )
 
@@ -342,14 +344,127 @@ class ExchangeRateServiceTests(TestCase):
             Decimal("0.0395000000"),
         )
 
+    def test_get_inverse_rate(self):
+        """
+        Проверяет получение обратного курса,
+        если в базе хранится только исходная пара CZK → EUR.
+        """
+
+        rate = get_exchange_rate(
+            base_currency="EUR",
+            target_currency="CZK",
+            rate_date=date(2026, 10, 1),
+        )
+
+        expected_rate = Decimal("1") / Decimal("0.0380000000")
+
+        self.assertAlmostEqual(
+            rate,
+            expected_rate,
+            places=10,
+        )
+
+    def test_direct_rate_has_priority_over_inverse(self):
+        """
+        Проверяет, что прямой курс имеет приоритет
+        над обратным, если доступны оба.
+        """
+
+        ExchangeRate.objects.create(
+            base_currency="EUR",
+            target_currency="CZK",
+            rate=Decimal("25.0000000000"),
+            date=date(2026, 10, 6),
+        )
+
+        rate = get_exchange_rate(
+            base_currency="CZK",
+            target_currency="EUR",
+            rate_date=date(2026, 10, 6),
+        )
+
+        self.assertEqual(
+            rate,
+            Decimal("0.0395000000"),
+        )
+
+    def test_fresh_inverse_rate_is_used_when_direct_rate_is_stale(self):
+        """
+        Проверяет, что свежий обратный курс используется,
+        если прямой курс старше семи дней.
+        """
+
+        ExchangeRate.objects.create(
+            base_currency="EUR",
+            target_currency="USD",
+            rate=Decimal("1.1000000000"),
+            date=date(2026, 10, 1),
+        )
+
+        ExchangeRate.objects.create(
+            base_currency="USD",
+            target_currency="EUR",
+            rate=Decimal("0.9000000000"),
+            date=date(2026, 10, 10),
+        )
+
+        rate = get_exchange_rate(
+            base_currency="EUR",
+            target_currency="USD",
+            rate_date=date(2026, 10, 10),
+        )
+
+        expected_rate = Decimal("1") / Decimal("0.9000000000")
+
+        self.assertAlmostEqual(
+            rate,
+            expected_rate,
+            places=10,
+        )
+
+    def test_cross_currency_conversion_uses_inverse_leg(self):
+        """
+        Проверяет перекрёстную конвертацию,
+        в которой одно из звеньев использует обратный курс.
+        """
+
+        ExchangeRate.objects.create(
+            base_currency="CZK",
+            target_currency="RUB",
+            rate=Decimal("5.0000000000"),
+            date=date(2026, 10, 6),
+        )
+
+        ExchangeRate.objects.create(
+            base_currency="USD",
+            target_currency="RUB",
+            rate=Decimal("90.0000000000"),
+            date=date(2026, 10, 6),
+        )
+
+        rate = get_exchange_rate(
+            base_currency="CZK",
+            target_currency="USD",
+            rate_date=date(2026, 10, 6),
+        )
+
+        expected_rate = Decimal("5") / Decimal("90")
+
+        self.assertAlmostEqual(
+            rate,
+            expected_rate,
+            places=10,
+        )
+
     def test_missing_rate_raises_error(self):
         """
-        Проверяет ошибку, если подходящего курса нет.
+        Проверяет ошибку, если отсутствует
+        любой допустимый маршрут конвертации.
         """
 
         with self.assertRaises(ExchangeRate.DoesNotExist):
             get_exchange_rate(
-                base_currency="EUR",
+                base_currency="USD",
                 target_currency="CZK",
                 rate_date=date(2026, 10, 1),
             )
@@ -377,6 +492,119 @@ class ExchangeRateServiceTests(TestCase):
             rate,
             Decimal("0.0390000000"),
         )
+
+    def test_cross_currency_conversion(self):
+        """
+        Проверяет конвертацию CZK → RUB → USD.
+        """
+
+        ExchangeRate.objects.create(
+            base_currency="CZK",
+            target_currency="RUB",
+            rate=Decimal("5.0000000000"),
+            date=date(2026, 10, 5),
+        )
+
+        ExchangeRate.objects.create(
+            base_currency="RUB",
+            target_currency="USD",
+            rate=Decimal("0.0200000000"),
+            date=date(2026, 10, 4),
+        )
+
+        rate = get_exchange_rate(
+            base_currency="CZK",
+            target_currency="USD",
+            rate_date=date(2026, 10, 6),
+        )
+
+        self.assertEqual(
+            rate,
+            Decimal("0.1000000000000000000000000000"),
+        )
+
+    def test_cross_currency_conversion_uses_different_rate_dates(self):
+        """
+        Проверяет, что звенья перекрёстного маршрута
+        могут использовать курсы с разными датами.
+        """
+
+        ExchangeRate.objects.create(
+            base_currency="CZK",
+            target_currency="RUB",
+            rate=Decimal("5.0000000000"),
+            date=date(2026, 10, 5),
+        )
+
+        ExchangeRate.objects.create(
+            base_currency="RUB",
+            target_currency="USD",
+            rate=Decimal("0.0200000000"),
+            date=date(2026, 10, 2),
+        )
+
+        details = get_conversion_rate_details(
+            base_currency="CZK",
+            target_currency="USD",
+            rate_date=date(2026, 10, 6),
+        )
+
+        self.assertEqual(len(details.legs), 2)
+
+        self.assertEqual(
+            details.legs[0].rate_date,
+            date(2026, 10, 5),
+        )
+
+        self.assertEqual(
+            details.legs[1].rate_date,
+            date(2026, 10, 2),
+        )
+
+
+    def test_exchange_rate_seven_day_limit(self):
+        """
+        Проверяет, что курс возрастом ровно семь дней
+        ещё разрешён.
+        """
+
+        ExchangeRate.objects.create(
+            base_currency="EUR",
+            target_currency="USD",
+            rate=Decimal("1.1000000000"),
+            date=date(2026, 10, 3),
+        )
+
+        rate = get_exchange_rate(
+            base_currency="EUR",
+            target_currency="USD",
+            rate_date=date(2026, 10, 10),
+        )
+
+        self.assertEqual(
+            rate,
+            Decimal("1.1000000000"),
+        )
+
+    def test_exchange_rate_eight_day_limit(self):
+        """
+        Проверяет, что курс возрастом восемь дней
+        уже не используется.
+        """
+
+        ExchangeRate.objects.create(
+            base_currency="EUR",
+            target_currency="USD",
+            rate=Decimal("1.1000000000"),
+            date=date(2026, 10, 2),
+        )
+
+        with self.assertRaises(ExchangeRate.DoesNotExist):
+            get_exchange_rate(
+                base_currency="EUR",
+                target_currency="USD",
+                rate_date=date(2026, 10, 10),
+            )
 
 class CurrencyConversionServiceTests(TestCase):
     """
@@ -454,6 +682,53 @@ class CurrencyConversionServiceTests(TestCase):
         self.assertEqual(
             result.as_tuple().exponent,
             -2,
+        )
+
+    def test_convert_currency_unrounded_preserves_precision(self):
+        """
+        Проверяет, что конвертация без округления
+        сохраняет точность результата.
+        """
+
+        result = convert_currency_unrounded(
+            amount=Decimal("1"),
+            base_currency="EUR",
+            target_currency="CZK",
+            rate_date=date(2026, 10, 6),
+        )
+
+        self.assertEqual(
+            result,
+            Decimal("25.3164556962"),
+        )
+
+    def test_aggregate_conversion_rounds_only_once(self):
+        """
+        Проверяет, что при суммировании операций
+        округление выполняется только после сложения.
+        """
+
+        first_amount = convert_currency_unrounded(
+            amount=Decimal("0.01"),
+            base_currency="EUR",
+            target_currency="CZK",
+            rate_date=date(2026, 10, 6),
+        )
+
+        second_amount = convert_currency_unrounded(
+            amount=Decimal("0.01"),
+            base_currency="EUR",
+            target_currency="CZK",
+            rate_date=date(2026, 10, 6),
+        )
+
+        total = (first_amount + second_amount).quantize(
+            Decimal("0.01"),
+        )
+
+        self.assertEqual(
+            total,
+            Decimal("0.51"),
         )
 
     def test_convert_currency_with_custom_decimal_places(self):

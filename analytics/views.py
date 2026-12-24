@@ -1,21 +1,47 @@
-from django.db.models import Sum
-from django.utils import timezone
-from django.db.models.functions import TruncMonth
-
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from decimal import Decimal
+from rest_framework.exceptions import APIException
+
 from drf_spectacular.utils import extend_schema
 
-from expenses.models import Expense
-from goals.models import FinancialGoal
+from currency.services import ExchangeRateUnavailable
+
+from .services import (
+    get_dashboard_analytics,
+    get_monthly_analytics,
+    get_goals_analytics,
+)
 
 from .serializers import (
     DashboardSerializer,
     MonthlyAnalyticsSerializer,
     GoalsAnalyticsSerializer,
 )
+
+
+class AnalyticsExchangeRateUnavailable(APIException):
+    """
+    Возвращает HTTP 503, если необходимый валютный курс недоступен.
+
+    Ответ содержит исходную валюту, целевую валюту
+    и дату, на которую требовалась конвертация.
+    """
+
+    status_code = 503
+    default_code = "exchange_rate_unavailable"
+    default_detail = "Exchange rate is unavailable."
+
+    def __init__(self, exception):
+        detail = {
+            "code": self.default_code,
+            "detail": str(exception),
+            "base_currency": exception.base_currency,
+            "target_currency": exception.target_currency,
+            "rate_date": exception.rate_date.isoformat(),
+        }
+
+        super().__init__(detail=detail)
 
 
 @extend_schema(
@@ -30,65 +56,18 @@ class DashboardView(APIView):
 
     def get(self, request):
 
-        user = request.user
+        try:
+            data = get_dashboard_analytics(request.user)
 
-        total_expenses = Expense.objects.filter(
-            user=user
-        ).aggregate(
-            total=Sum("amount")
-        )["total"] or 0
+        except ExchangeRateUnavailable as exception:
+            raise AnalyticsExchangeRateUnavailable(exception)
 
+        serializer = DashboardSerializer(data=data)
+        serializer.is_valid(raise_exception=True)
 
-        now = timezone.now()
-
-        current_month_expenses = Expense.objects.filter(
-            user=user,
-            date__year=now.year,
-            date__month=now.month,
-        ).aggregate(
-            total=Sum("amount")
-        )["total"] or 0
+        return Response(serializer.data)
 
 
-        expenses_by_category = Expense.objects.filter(
-            user=user
-        ).values(
-            "category__name"
-        ).annotate(
-            total=Sum("amount")
-        ).order_by(
-            "-total"
-        )
-
-
-        data = {
-            "total_expenses": total_expenses,
-
-            "current_month_expenses": current_month_expenses,
-
-            "expenses_by_category": [
-                {
-                    "category": item["category__name"],
-                    "total": item["total"],
-                }
-                for item in expenses_by_category
-            ],
-        }
-
-
-        serializer = DashboardSerializer(
-            data=data
-        )
-
-        serializer.is_valid(
-            raise_exception=True
-        )
-
-        return Response(
-            serializer.data
-        )
-
-# Create your views here.
 @extend_schema(
     tags=["Analytics"],
     responses=MonthlyAnalyticsSerializer,
@@ -99,48 +78,19 @@ class MonthlyAnalyticsView(APIView):
         IsAuthenticated,
     ]
 
-
     def get(self, request):
 
-        user = request.user
+        try:
+            data = get_monthly_analytics(request.user)
 
+        except ExchangeRateUnavailable as exception:
+            raise AnalyticsExchangeRateUnavailable(exception)
 
-        monthly_expenses = Expense.objects.filter(
-            user=user
-        ).annotate(
-            month=TruncMonth("date")
-        ).values(
-            "month"
-        ).annotate(
-            total=Sum("amount")
-        ).order_by(
-            "month"
-        )
+        serializer = MonthlyAnalyticsSerializer(data=data)
+        serializer.is_valid(raise_exception=True)
 
+        return Response(serializer.data)
 
-        data = {
-            "monthly_expenses": [
-                {
-                    "month": item["month"].strftime("%Y-%m"),
-                    "total": item["total"],
-                }
-                for item in monthly_expenses
-            ]
-        }
-
-
-        serializer = MonthlyAnalyticsSerializer(
-            data=data
-        )
-
-        serializer.is_valid(
-            raise_exception=True
-        )
-
-
-        return Response(
-            serializer.data
-        )
 
 @extend_schema(
     tags=["Analytics"],
@@ -148,23 +98,20 @@ class MonthlyAnalyticsView(APIView):
 )
 class GoalsAnalyticsView(APIView):
     """
-    Возвращает аналитику по финансовым целям
-    текущего пользователя.
+    Возвращает аналитику финансовых целей текущего пользователя.
+
+    Все денежные показатели представлены в базовой валюте
+    аналитики, указанной в UserSettings.currency.
 
     Для каждой цели показывает:
 
-    - target_amount — целевая сумма;
-    - current_amount — уже накопленная сумма;
-    - spent_amount — сумма расходов, связанных с целью;
-    - remaining_amount — сколько осталось накопить;
+    - target_amount — целевую сумму;
+    - current_amount — текущие накопления;
+    - spent_amount — связанные с целью расходы;
+    - remaining_amount — оставшуюся сумму;
     - progress_percent — процент выполнения цели.
 
-    Важно:
-
-    spent_amount НЕ изменяет current_amount.
-
-    Expense, связанный с целью, означает только то,
-    что данный расход относится к этой цели.
+    Расходы, связанные с целью, не изменяют текущий баланс накоплений.
     """
 
     permission_classes = [
@@ -173,70 +120,13 @@ class GoalsAnalyticsView(APIView):
 
     def get(self, request):
 
-        goals = (
-            FinancialGoal.objects
-            .filter(
-                user=request.user
-            )
-            .annotate(
-                spent_amount=Sum(
-                    "expenses__amount"
-                )
-            )
-        )
+        try:
+            data = get_goals_analytics(request.user)
 
-        data = {
-            "goals": [],
-        }
+        except ExchangeRateUnavailable as exception:
+            raise AnalyticsExchangeRateUnavailable(exception)
 
-        for goal in goals:
+        serializer = GoalsAnalyticsSerializer(data=data)
+        serializer.is_valid(raise_exception=True)
 
-            spent_amount = (
-                goal.spent_amount
-                or Decimal("0.00")
-            )
-
-            remaining_amount = max(
-                goal.target_amount
-                - goal.current_amount,
-                Decimal("0.00"),
-            )
-
-            if goal.target_amount > Decimal("0"):
-
-                progress_percent = (
-                    goal.current_amount
-                    / goal.target_amount
-                ) * Decimal("100")
-
-                progress_percent = (
-                    progress_percent.quantize(
-                        Decimal("0.01")
-                    )
-                )
-
-            else:
-                progress_percent = Decimal("0.00")
-
-            data["goals"].append(
-                {
-                    "goal": goal.title,
-                    "target_amount": goal.target_amount,
-                    "current_amount": goal.current_amount,
-                    "spent_amount": spent_amount,
-                    "remaining_amount": remaining_amount,
-                    "progress_percent": progress_percent,
-                }
-            )
-
-        serializer = GoalsAnalyticsSerializer(
-            data=data
-        )
-
-        serializer.is_valid(
-            raise_exception=True
-        )
-
-        return Response(
-            serializer.data
-        )
+        return Response(serializer.data)

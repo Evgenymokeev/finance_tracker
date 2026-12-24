@@ -3,7 +3,9 @@ from rest_framework import serializers
 
 class CategoryStatisticSerializer(serializers.Serializer):
 
-    category = serializers.CharField()
+    category = serializers.CharField(
+        allow_null=True,
+    )
 
     total = serializers.DecimalField(
         max_digits=10,
@@ -38,6 +40,13 @@ class MonthlyStatisticSerializer(serializers.Serializer):
 
 
 class MonthlyAnalyticsSerializer(serializers.Serializer):
+    """
+    Serializer месячной аналитики расходов.
+
+    Все суммы представлены в базовой валюте аналитики.
+    """
+
+    currency = serializers.CharField()
 
     monthly_expenses = MonthlyStatisticSerializer(
         many=True
@@ -85,6 +94,8 @@ class GoalsAnalyticsSerializer(serializers.Serializer):
     """
     Serializer списка статистики по финансовым целям.
     """
+
+    currency = serializers.CharField()
 
     goals = GoalStatisticSerializer(
         many=True
